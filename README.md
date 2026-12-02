@@ -14,7 +14,7 @@ Built from the proven scanning, authentication, SQLite, deployment, and Google S
 - Per-student week, month, year, and all-time totals.
 - Custom date-range reports with printable results.
 - Active/inactive student roster and CSV import.
-- Google Sheets roster import, attendance-log export, and summary write-back.
+- Google Sheets backup (attendance-log export and summary write-back) and on-demand roster import.
 - Scanner, Reporter, and Admin accounts. Reporters can view the dashboard, scan, and view attendance logs and reports without administrative access.
 - SQLite storage, safe Prisma migrations, Docker, and systemd deployment helpers.
 
@@ -87,7 +87,7 @@ The app creates or uses three tabs:
 
 ### `Students`
 
-This is the roster source. A new, empty tab gets this header row; columns are matched by header name, so they may be reordered:
+The roster is read from this tab only when an administrator presses **Import roster from Google**; sync never changes students in the app. A new, empty tab gets this header row; columns are matched by header name, so they may be reordered:
 
 ```text
 Student ID,First Name,Last Name,Grade,Active,Barcode,This Week,This Month,This Year,All Time
@@ -117,7 +117,7 @@ Rebuilt on every sync for easy sorting and filtering:
 Student ID,Name,Grade,This Week,This Month,This Year,All Time,Last Attendance
 ```
 
-Automatic sync runs at the interval configured in Settings. Administrators can run a full sync, import only the roster, or write back only pending attendance and calculated totals.
+The app is the source of truth and Google Sheets is the backup. Automatic sync runs at the interval configured in Settings and is export-only: it appends new attendance and refreshes the totals. Administrators can also run **Back up to Google now**, or **Import roster from Google** (after a confirmation) to load students from the `Students` tab.
 
 ## Barcode and camera notes
 
