@@ -107,6 +107,7 @@ function ScanStation() {
   const [matches, setMatches] = useState<Student[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const lastSubmissionRef = useRef<{ value: string; timestamp: number } | null>(null);
+  const queueRef = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => { void api<ScanConfig>('/scan/config').then((config) => { setSettings(config); setScanDelaySeconds(config.scannerCooldownSeconds); }); }, []);
   useEffect(() => {
     if (!lookup.trim()) { setMatches([]); return; }
@@ -137,9 +138,17 @@ function ScanStation() {
     }
   }
 
-  async function record(scannedValue: string) {
+  // Submissions run one at a time in arrival order, so a second card read by
+  // the camera while the first request is in flight is queued, not dropped.
+  function record(scannedValue: string) {
+    const next = queueRef.current.then(() => submitScan(scannedValue));
+    queueRef.current = next.catch(() => undefined);
+    return next;
+  }
+
+  async function submitScan(scannedValue: string) {
     const trimmed = scannedValue.trim();
-    if (busy || !trimmed) return;
+    if (!trimmed) return;
     const now = Date.now();
     const cooldownMs = scanDelaySeconds * 1000;
     if (lastSubmissionRef.current?.value === trimmed && now - lastSubmissionRef.current.timestamp < cooldownMs) return;

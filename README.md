@@ -125,6 +125,8 @@ USB scanners generally work without special drivers: select **USB scanner / ID**
 
 Browser camera access requires HTTPS or localhost. On phones and tablets, serve the application through an HTTPS reverse proxy. Camera permission is requested only after the operator selects **Start Camera Scanner**. If camera access is unavailable, USB and manual modes remain usable.
 
+Camera scanning uses the browser's built-in barcode detector when it has one (Chrome on Android) and otherwise a bundled ZXing WebAssembly decoder (iPhone/iPad Safari, desktop browsers). The decoder is served by this app, so devices do not need internet access. Hold the card inside the on-screen box with the barcode level, about 15–25 cm (6–10 in) from the camera; use the zoom slider or light button when the phone offers them. A barcode must be read twice in a row before it is submitted, and a card left in view is not submitted again. Turn on **Scanner diagnostics** in Settings to see which decoder and camera resolution a device is using.
+
 ## Attendance rules
 
 By default, the first successful check-in for a student on a local calendar day counts. Further scans are recorded as rejected attempts and do not change totals. Rejected attempts (duplicates, unknown IDs, outside chapel hours) are deleted automatically after 30 days; successful attendance is kept. This rule is concurrency-safe: simultaneous scans cannot create two daily records. Administrators can disable the once-per-day rule in Settings if the academy needs multiple counted chapel events on one date.
