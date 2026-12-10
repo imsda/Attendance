@@ -81,7 +81,11 @@ button:disabled { opacity: .55; cursor: wait; }
 .lookup-list button:hover { background: #f4f8f5; }
 .lookup-list span, td small { display: grid; gap: .12rem; }
 .scanner-card { margin-bottom: 1rem; padding: 1rem; background: white; border: 1px solid #d8e4f4; border-radius: 14px; }
-.scanner-video { width: 100%; max-height: 480px; margin-top: .8rem; background: #0f1713; border-radius: 10px; object-fit: cover; }
+.scanner-viewport { position: relative; margin-top: .8rem; overflow: hidden; border-radius: 10px; }
+.scanner-video { display: block; width: 100%; max-height: 480px; background: #0f1713; border-radius: 10px; object-fit: cover; }
+.scanner-guide { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 3px solid rgba(255, 255, 255, .9); border-radius: 10px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .25); pointer-events: none; }
+.scanner-zoom { display: flex; align-items: center; gap: .6rem; margin-top: .6rem; }
+.scanner-zoom input { flex: 1; }
 .scanner-status { margin: .75rem 0 .35rem; }
 .scanner-diagnostics { padding: .7rem; background: #f3f6fa; border-radius: 8px; font-size: .8rem; }
 .table-wrap { width: 100%; overflow-x: auto; }
