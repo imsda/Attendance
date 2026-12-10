@@ -265,51 +265,19 @@ async function writeSummaries(
   return students.length;
 }
 
+async function sheetsContext() {
+  const settings = await getSettings();
+  if (!settings.googleSheetsEnabled) throw new Error('Google Sheets sync is disabled in Settings.');
+  const spreadsheetId = parseSpreadsheetId(settings.googleSheetId || process.env.GOOGLE_SHEETS_SPREADSHEET_ID || '');
+  if (!spreadsheetId) throw new Error('A Google Sheet URL or Spreadsheet ID is required.');
+  return { settings, spreadsheetId, sheets: getSheetsClient() };
+}
+
+// Sync is export-only: the app is the source of truth and Google Sheets is the
+// backup. It appends new attendance and rewrites the calculated totals, but
+// never changes students in the app. Roster import is a separate, manual step.
 async function executeGoogleSync(): Promise<GoogleSyncResult> {
-  const settings = await getSettings();
-  if (!settings.googleSheetsEnabled) throw new Error('Google Sheets sync is disabled in Settings.');
-  const spreadsheetId = parseSpreadsheetId(settings.googleSheetId || process.env.GOOGLE_SHEETS_SPREADSHEET_ID || '');
-  if (!spreadsheetId) throw new Error('A Google Sheet URL or Spreadsheet ID is required.');
-  const sheets = getSheetsClient();
-  const errors: string[] = [];
-  await ensureTabs(sheets, spreadsheetId, [settings.googleRosterTabName, settings.googleAttendanceTabName, settings.googleSummaryTabName]);
-  // The roster header is only written when the tab is empty (see importRoster);
-  // rewriting it would misalign a sheet whose columns are in a different order.
-  await ensureHeader(sheets, spreadsheetId, settings.googleAttendanceTabName, ATTENDANCE_HEADERS);
-  await ensureHeader(sheets, spreadsheetId, settings.googleSummaryTabName, SUMMARY_HEADERS);
-
-  const roster = await importRoster(sheets, spreadsheetId, settings.googleRosterTabName, errors);
-  const attendanceRowsAppended = await appendAttendanceLog(sheets, spreadsheetId, settings.googleAttendanceTabName);
-  const totals = await buildTotals(settings.timezone);
-  const summariesUpdated = await writeSummaries(sheets, spreadsheetId, settings.googleRosterTabName, settings.googleSummaryTabName, roster.rows, totals);
-  const result = { imported: roster.imported, failed: roster.failed, attendanceRowsAppended, summariesUpdated, errors };
-  const summary = `${roster.imported} roster rows imported; ${attendanceRowsAppended} attendance rows exported; ${summariesUpdated} summaries updated${roster.failed ? `; ${roster.failed} failed` : ''}.`;
-  await prisma.$transaction([
-    prisma.setting.update({ where: { id: 1 }, data: { googleLastSyncAt: new Date(), googleLastSyncSummary: summary } }),
-    prisma.importHistory.create({ data: { source: 'Google Sheets', totalRows: roster.imported + roster.failed, successRows: roster.imported, failedRows: roster.failed, errorSummary: errors.slice(0, 20).join('\n') || null } })
-  ]);
-  return result;
-}
-
-async function executeRosterImport(): Promise<GoogleSyncResult> {
-  const settings = await getSettings();
-  if (!settings.googleSheetsEnabled) throw new Error('Google Sheets sync is disabled in Settings.');
-  const spreadsheetId = parseSpreadsheetId(settings.googleSheetId || process.env.GOOGLE_SHEETS_SPREADSHEET_ID || '');
-  if (!spreadsheetId) throw new Error('A Google Sheet URL or Spreadsheet ID is required.');
-  const sheets = getSheetsClient();
-  const errors: string[] = [];
-  await ensureTabs(sheets, spreadsheetId, [settings.googleRosterTabName]);
-  const roster = await importRoster(sheets, spreadsheetId, settings.googleRosterTabName, errors);
-  return { imported: roster.imported, failed: roster.failed, attendanceRowsAppended: 0, summariesUpdated: 0, errors };
-}
-
-async function executeWriteBack(): Promise<GoogleSyncResult> {
-  const settings = await getSettings();
-  if (!settings.googleSheetsEnabled) throw new Error('Google Sheets sync is disabled in Settings.');
-  const spreadsheetId = parseSpreadsheetId(settings.googleSheetId || process.env.GOOGLE_SHEETS_SPREADSHEET_ID || '');
-  if (!spreadsheetId) throw new Error('A Google Sheet URL or Spreadsheet ID is required.');
-  const sheets = getSheetsClient();
-  const errors: string[] = [];
+  const { settings, spreadsheetId, sheets } = await sheetsContext();
   await ensureTabs(sheets, spreadsheetId, [settings.googleRosterTabName, settings.googleAttendanceTabName, settings.googleSummaryTabName]);
   await ensureHeader(sheets, spreadsheetId, settings.googleAttendanceTabName, ATTENDANCE_HEADERS);
   await ensureHeader(sheets, spreadsheetId, settings.googleSummaryTabName, SUMMARY_HEADERS);
@@ -318,7 +286,18 @@ async function executeWriteBack(): Promise<GoogleSyncResult> {
   const attendanceRowsAppended = await appendAttendanceLog(sheets, spreadsheetId, settings.googleAttendanceTabName);
   const totals = await buildTotals(settings.timezone);
   const summariesUpdated = await writeSummaries(sheets, spreadsheetId, settings.googleRosterTabName, settings.googleSummaryTabName, rosterRows, totals);
-  return { imported: 0, failed: 0, attendanceRowsAppended, summariesUpdated, errors };
+  const summary = `${attendanceRowsAppended} attendance rows exported; ${summariesUpdated} summaries updated.`;
+  await prisma.setting.update({ where: { id: 1 }, data: { googleLastSyncAt: new Date(), googleLastSyncSummary: summary } });
+  return { imported: 0, failed: 0, attendanceRowsAppended, summariesUpdated, errors: [] };
+}
+
+async function executeRosterImport(): Promise<GoogleSyncResult> {
+  const { settings, spreadsheetId, sheets } = await sheetsContext();
+  const errors: string[] = [];
+  await ensureTabs(sheets, spreadsheetId, [settings.googleRosterTabName]);
+  const roster = await importRoster(sheets, spreadsheetId, settings.googleRosterTabName, errors);
+  await prisma.importHistory.create({ data: { source: 'Google Sheets', totalRows: roster.imported + roster.failed, successRows: roster.imported, failedRows: roster.failed, errorSummary: errors.slice(0, 20).join('\n') || null } });
+  return { imported: roster.imported, failed: roster.failed, attendanceRowsAppended: 0, summariesUpdated: 0, errors };
 }
 
 export function syncGoogleSheets() {
@@ -331,10 +310,8 @@ export function importGoogleRoster() {
   return running;
 }
 
-export function writeBackGoogleSheets() {
-  if (!running) running = executeWriteBack().finally(() => { running = null; });
-  return running;
-}
+// Kept for the existing /api/google/write-back route; identical to sync now.
+export const writeBackGoogleSheets = syncGoogleSheets;
 
 export function startGoogleSheetsScheduler() {
   if (scheduler) return;
